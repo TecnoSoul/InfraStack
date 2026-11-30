@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `docs/n8n-ai/deploy-guide.md`: architecture and deployment for both access options (Cloudflare Tunnel + Access, NPM) and how to switch between them.
 
 ### Changed
+- `stacks/n8n-ai` (`ai` profile): Cloudflare Workers AI is now the main provider (`chat-small` → `@cf/openai/gpt-oss-20b`, `chat-large` → `@cf/openai/gpt-oss-120b`) through its OpenAI-compatible endpoint; Mistral stays as `mistral-small`. Reason: Mistral's Free plan no longer includes API access (402 `billing_no_api_budget_configured`), while Workers AI has a daily free allocation and states zero retention and no training on customer content.
+- `enable-ai.sh`: `--cloudflare-account-id` and `--cloudflare-token-file`; any one configured provider is enough (Mistral is no longer required); recreates the LiteLLM container so `config.yaml` changes apply.
 - README and CLAUDE.md: document Cloudflare Tunnel as the access option for `n8n-ai`, as an exception to the NPM convention.
 - `infrastack version` no longer prints the "Includes: Radio Module (formerly RadioStack)" line.
 - n8n-ai docs (stack README, `docs/n8n-ai/deploy-guide.md`) and `n8n-ai.sh` summary updated after the first real deployment: Cloudflare tunnels now live under *Networking*; the Access "Connect a private web application" wizard only lists tunnels that have connected, so the order is create tunnel → deploy → wizard; owner account steps and the `user-management:reset` emergency exit; health checks behind Access with a service token; the practice workflow as tested on n8n 2.48 (`since` is case-sensitive, *Publish*, error workflow only on automatic runs); public webhooks bypass only the exact path.
