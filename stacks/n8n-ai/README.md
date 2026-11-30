@@ -63,8 +63,27 @@ Para actualizar el compose desde el repo: `diff -r stacks/n8n-ai /opt/n8n-ai` y 
 Primera vez sin proxy, para probar desde la LAN: `N8N_SECURE_COOKIE=false` y entrar a
 `http://<ip-del-ct>:5678`. Volver a `true` cuando esté detrás de HTTPS.
 
-Al entrar por primera vez, n8n pide crear la cuenta *owner*: hacerlo enseguida
-(quien llegue primero se queda con la instancia) y activar 2FA en *Settings → Personal*.
+### Cuenta owner
+
+Al entrar por primera vez, n8n pide crear la cuenta *owner*: hacerlo enseguida (quien llegue
+primero se queda con la instancia). Para no quedar afuera:
+
+1. Generar el password en el gestor de contraseñas y **guardarlo antes** de enviar el formulario.
+2. Cerrar sesión y volver a entrar, para confirmar que el password funciona.
+3. Recién entonces activar 2FA (*Settings → Personal*) y guardar los **códigos de recuperación**
+   junto al password.
+
+Si igual quedás afuera (password perdido, 2FA a medio activar), n8n no tiene "olvidé mi
+contraseña" sin un servidor de mail configurado. Después de varios intentos fallidos además
+bloquea el login un rato y la interfaz muestra un error 429. Salida de emergencia, dentro del CT:
+
+```bash
+cd /opt/n8n-ai
+docker compose exec n8n n8n user-management:reset   # borra los usuarios; flujos y credenciales quedan
+docker compose restart n8n                          # también limpia el bloqueo por intentos
+```
+
+Al recargar aparece de nuevo el formulario de la cuenta owner.
 
 ## Acceso
 
@@ -76,16 +95,30 @@ Cloudflare Access pide login (código por mail, Google, GitHub…). Funciona des
 sin VPN. Requiere que el dominio tenga el DNS en Cloudflare; el plan gratuito de Zero Trust alcanza
 para equipos chicos.
 
-1. **Crear el túnel**: Zero Trust → *Networks → Tunnels → Create a tunnel* → Cloudflared.
-   Copiar el token (la cadena larga del comando `cloudflared service install <token>`)
-   a un archivo con permisos 600. No hace falta instalar nada a mano: lo corre el compose.
-2. **Crear la aplicación de Access primero**: *Access → Applications → Add → Self-hosted*,
-   dominio `n8n.example.com`, política *Allow* con los mails del equipo. Hacerlo **antes** del
-   paso 3 para que el hostname nunca quede publicado sin login.
-3. **Publicar el hostname**: en el túnel → *Public hostname* → `n8n.example.com` →
-   servicio `http://n8n:5678`. Cloudflare crea el registro DNS.
-4. Levantar el stack (`gen-env.sh --tunnel-token-file …` o el script de InfraStack) y revisar
-   `docker compose logs cloudflared`: tiene que mostrar conexiones registradas.
+1. **Crear el túnel**: en el panel de Cloudflare, *Networking → Tunnels → Create a tunnel* →
+   Cloudflared. El asistente muestra cómo instalar `cloudflared` en el servidor: **no hace falta**,
+   lo corre el compose. Copiar solo el token (la cadena `eyJ…` del comando
+   `cloudflared service install <token>`) a un archivo con permisos 600 y salir del asistente.
+   El túnel queda *Inactive* hasta el paso 2: es normal.
+2. **Levantar el stack** (`gen-env.sh --tunnel-token-file …` o el script de InfraStack) y revisar
+   `docker compose logs cloudflared`: tiene que mostrar conexiones registradas. En el panel, el
+   túnel pasa a *Healthy*. Todavía no se puede llegar a n8n desde afuera: un túnel sin rutas no
+   publica nada.
+3. **Publicar con Access delante, en un solo paso**: *Zero Trust → Access → Get started →
+   Connect a private web application*:
+   - nombre: `n8n`; host interno: `n8n` (el servicio del compose, tal como lo ve `cloudflared`);
+     protocolo `HTTP`; puerto `5678`;
+   - dominio público: el dominio en Cloudflare + subdominio `n8n` (crea el CNAME solo; si ya
+     existe un registro `n8n`, borrarlo antes);
+   - política: los mails del equipo (Access les manda un código de un solo uso);
+   - túnel: el del paso 1. El asistente **solo lista túneles que ya se conectaron**: por eso
+     este paso va después del 2.
+
+   El asistente crea la ruta, el DNS y la aplicación de Access juntos, así que el editor nunca
+   queda publicado sin login. Con el panel clásico el orden equivalente es: aplicación
+   *Self-hosted* primero y *Public hostname* del túnel después.
+4. **Verificar** en una ventana de incógnito: `https://n8n.example.com` tiene que mostrar primero
+   la pantalla de Cloudflare Access y, recién después del código, el login de n8n.
 
 Notas:
 
@@ -93,9 +126,11 @@ Notas:
   el certificado gratuito de Cloudflare cubre solo ese nivel.
 - Cloudflare termina TLS en su borde y ve el tráfico del editor. Para una herramienta interna
   es aceptable, pero es una decisión de privacidad: tenerla presente.
-- Access protege todas las rutas, `/metrics` incluido. Para webhooks públicos (formularios, etc.)
-  se publica más adelante otro hostname (`hooks.example.com`) con una política *Bypass* limitada
-  a `/webhook/*`, y `WEBHOOK_URL` apuntando a él.
+- Access protege todas las rutas, `/metrics` incluido. Si algún día un webhook de n8n tiene que
+  ser público (un formulario, un servicio externo), crear una aplicación de Access con política
+  *Bypass* sobre la **ruta exacta** de ese webhook (`n8n.example.com/webhook/<uuid>`), nunca sobre
+  `/webhook/*`: eso dejaría públicos todos los webhooks. Bypass también apaga los logs de Access
+  para esa ruta, así que el propio flujo tiene que validar quién lo llama.
 - Salir de Cloudflare es reversible: vaciar `COMPOSE_PROFILES`, `N8N_BIND_ADDR=0.0.0.0` y usar la opción B.
 
 ### Opción B: NPM (u otro reverse proxy)
@@ -118,30 +153,56 @@ Notas:
 | Backup de la base | `docker compose exec postgres pg_dump -U postgres n8n \| gzip > backups/n8n-$(date +%F).sql.gz` |
 | Backup del CT | `vzdump` a `hdd-backups`, como el resto |
 | Exportar flujos a git | `docker compose exec n8n n8n export:workflow --all --separate --output=/home/node/.n8n/export/` y después `docker compose cp n8n:/home/node/.n8n/export/. workflows/`. Revisar los JSON antes de commitear: las credenciales van solo por referencia, pero URLs, hostnames o datos fijados (*pin data*) pueden quedar adentro |
-| Salud | `/healthz` en Uptime Kuma |
+| Salud | `/healthz` en Uptime Kuma. Con la opción A, un chequeo HTTP externo recibe la pantalla de login de Access: crear en Access un *service token*, sumar a la aplicación una política *Service Auth* para ese token, y en Kuma agregar los headers `CF-Access-Client-Id` y `CF-Access-Client-Secret` |
 
 ## Flujo de juguete: "novedades de InfraStack"
 
-Sin IA, para aprender el editor. Cada día lista los commits nuevos del repo y avisa.
+Sin IA, para aprender el editor. Cada día a las 9:00 lista los commits de las últimas 24 horas
+del repo y, si hay alguno, avisa por Telegram. Probado con n8n 2.48.
 
-1. **Schedule Trigger**: cada día a las 9:00. Mientras lo armás, usá *Execute workflow* a mano.
-2. **HTTP Request**: `GET https://api.github.com/repos/TecnoSoul/InfraStack/commits`
-   con el query param `since` = `{{ $now.minus({ days: 1 }).toISO() }}` (una *expresión*).
-   La API devuelve un array: n8n lo convierte en un *item* por commit.
-3. **IF**: ¿llegó al menos un item? Si no, termina sin avisar.
-4. **Code** (JavaScript): junta todos los items en un solo mensaje:
+**Antes: Telegram.** Crear el bot con @BotFather (`/newbot`) y guardar el token. Crear un grupo,
+sumar el bot y escribir `/start@<usuario_del_bot>`. El ID del grupo sale de
+`https://api.telegram.org/bot<TOKEN>/getUpdates` (`"chat":{"id":-…}`). Esa URL lleva el token:
+no la pegues en ningún lado. Si se filtra, `/revoke` en @BotFather genera uno nuevo. El ID de un
+grupo común no empieza con `-100`; si Telegram lo convierte en supergrupo, el ID cambia.
+
+En el editor (*Build a workflow*; las credenciales se crean desde el `+` de arriba a la izquierda
+o desde el propio nodo):
+
+1. **On a schedule** (Schedule Trigger): *Days*, cada 1 día, 9:00. Usa la zona horaria del `.env`.
+2. **HTTP Request**: `GET https://api.github.com/repos/TecnoSoul/InfraStack/commits`, query param
+   `since` = `{{ $now.minus({ days: 1 }).toISO() }}` (modo *Expression*). n8n convierte el array
+   de la respuesta en un *item* por commit.
+   - El nombre es `since`, en minúscula: con `Since` GitHub no da error, pero ignora el filtro y
+     devuelve sus 30 commits por defecto.
+   - Para probar, usar `days: 7` (así hay commits) y volver a `1` antes de publicar.
+3. **Code** (JavaScript, *Run Once for All Items*): junta todos los items en uno solo.
 
    ```js
-   const commits = $input.all().map(i =>
+   const commits = $input.all().filter(i => i.json.sha);
+   const lines = commits.map(i =>
      `• ${i.json.commit.message.split('\n')[0]} (${i.json.commit.author.name})`);
-   return [{ json: { text: `InfraStack: ${commits.length} commit(s) en 24 h\n${commits.join('\n')}` } }];
+   return [{ json: {
+     count: commits.length,
+     text: `InfraStack: ${commits.length} commit(s) nuevos\n${lines.join('\n')}`,
+   } }];
    ```
 
-5. **Salida**: Telegram, mail o un *No Op* para ver el resultado mientras se decide el canal.
-6. **Pin data** en el nodo HTTP: fijar una respuesta de ejemplo para seguir probando sin pegarle a la API.
-7. **Error Workflow**: un segundo flujo con *Error Trigger* que avise si este falla;
-   asignarlo en *Settings* del flujo principal.
-8. **Exportar** el flujo a `workflows/` y commitear.
+4. **If**: `{{ $json.count }}` *Number → is greater than* `0`. Sin commits, termina sin avisar.
+5. **Telegram → Send a text message** (rama *true*): la credencial del bot, el ID del grupo y
+   *Text* = `{{ $json.text }}`. Desactivar *Append n8n Attribution* (si no, agrega un pie
+   "sent automatically with n8n").
+6. **Pin data** en el nodo HTTP: fija una respuesta para seguir probando sin pegarle a la API.
+   Quitarlo antes de exportar.
+7. **Flujo de errores**: otro flujo con *Error Trigger* → Telegram, con el texto
+   `Falló {{ $json.workflow.name }}: {{ $json.execution.error.message }} {{ $json.execution.url }}`.
+   Publicarlo y asignarlo en el flujo principal: menú `···` → *Settings* → *Error Workflow*.
+   Solo se dispara con ejecuciones automáticas, no con las pruebas manuales: para probarlo,
+   publicar el principal un rato con el Schedule cada 1 minuto y una URL rota, y después volver atrás.
+8. **Publish**: desde ahí corre solo (reemplaza al interruptor *Active* de versiones anteriores).
+   Si el botón muestra un punto, hay cambios guardados sin publicar.
+9. **Exportar** a `workflows/` y revisar los JSON antes de commitear: el ID del grupo de Telegram
+   queda adentro.
 
 Conceptos que aparecen: trigger, expresiones `{{ }}`, items, ramas, Code node (corre en `n8n-runner`),
-credenciales, historial de ejecuciones, pin data, exportación a git.
+credenciales, historial de ejecuciones, pin data, flujo de errores, exportación a git.
