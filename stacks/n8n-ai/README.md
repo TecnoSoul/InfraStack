@@ -153,7 +153,7 @@ vive solo en LiteLLM. Cambiar de proveedor, sumar un fallback o pasar a un model
 [`litellm/config.yaml`](litellm/config.yaml), no los flujos.
 
 ```
-n8n ──(clave virtual, tope USD/mes)──▶ litellm:4000 ──(clave real)──▶ proveedor (Mistral, …)
+n8n ──(clave virtual, tope USD/mes)──▶ litellm:4000 ──(clave real)──▶ Workers AI (o Mistral, …)
                                           │
                                           └── base "litellm" en el mismo Postgres, aislada de la de n8n
 ```
@@ -180,19 +180,32 @@ El gateway es la pieza que guarda las claves de los proveedores. Por eso, en est
 
 Requiere ~1 GB de RAM más: llevar el CT a 3 GB (`pct set <ctid> --memory 3072` en el host).
 
-1. Cuenta en el proveedor y una API key. Con Mistral: plan *Experiment* (gratuito) y, en la consola
-   de administración, menú *Privacy*, **desactivar el entrenamiento con tus datos**: en el plan
-   gratuito viene activado. Guardar la clave en un archivo con permisos 600.
+1. **Proveedor.** El principal es **Cloudflare Workers AI**:
+   - asignación gratuita de 10.000 Neurons por día, sin tarjeta (en el plan Free de Workers,
+     pasado el tope los pedidos fallan; no se cobra);
+   - Cloudflare declara retención cero y que no entrena con el contenido;
+   - modelos de pesos abiertos (`gpt-oss-20b` → alias `chat-small`, `gpt-oss-120b` → `chat-large`).
+
+   Hace falta el **Account ID** (panel de Cloudflare, página de la cuenta) y un **API token**
+   (*My Profile → API Tokens → Create Token → Custom*) con el permiso *Account → Workers AI → Read*
+   y *Account Resources* limitado a esa cuenta. Guardar el token en un archivo con permisos 600.
+
+   Alternativa: **Mistral** (alias `mistral-small`). El plan Free de Mistral **no incluye la
+   API**: hay que activar *API pay-as-you-go* (con medio de pago y límite de gasto) o la API
+   responde 402. Revisar también *Privacy* para desactivar el entrenamiento con tus datos.
 2. Elegir la versión de LiteLLM: la última de una línea que tenga al menos dos semanas
    ([releases](https://github.com/BerriAI/litellm/releases)), sin `-rc` ni `-dev`.
 3. Dentro del CT:
 
    ```bash
    cd /opt/n8n-ai
-   scripts/enable-ai.sh --litellm-version <versión> --mistral-key-file /root/mistral.key
-   shred -u /root/mistral.key            # la clave ya quedó en .env
+   scripts/enable-ai.sh --litellm-version <versión> \
+     --cloudflare-account-id <id> --cloudflare-token-file /root/cf-ai.token
+   shred -u /root/cf-ai.token            # el token ya quedó en .env
    scripts/litellm-key.sh --alias n8n --budget 5
    ```
+
+   Para sumar Mistral: `--mistral-key-file /root/mistral.key` (en la misma corrida o en otra).
 
    `enable-ai.sh` agrega a `.env` lo que falte, crea la base `litellm`, fija la imagen, suma `ai` a
    `COMPOSE_PROFILES` y levanta el contenedor. Se puede correr más de una vez.
@@ -202,9 +215,13 @@ Requiere ~1 GB de RAM más: llevar el CT a 3 GB (`pct set <ctid> --memory 3072` 
    su base: no cambiarla nunca) y la clave virtual.
 5. En n8n: credencial **OpenAI** con *API Key* = la clave virtual y *Base URL* =
    `http://litellm:4000/v1`. En los nodos de OpenAI, el modelo es `chat-small`.
+   Para permitir también `chat-large`, crear la clave con `--models chat-small,chat-large`.
 
 En una instalación nueva, `gen-env.sh` ya genera estas variables; igual hace falta correr
 `enable-ai.sh` para la clave del proveedor, la base y la imagen.
+
+Para ver qué proveedor falla, sin n8n de por medio: `docker compose logs litellm --since 15m`.
+El error del proveedor aparece completo (por ejemplo, el 402 de Mistral sin pay-as-you-go).
 
 ### Actualizar LiteLLM
 

@@ -5,14 +5,17 @@
 # más de una vez: solo agrega lo que falta.
 #
 #   1. Suma a .env las variables de LiteLLM que falten (con secretos nuevos).
-#   2. Escribe la clave de Mistral desde un archivo o stdin (nunca como argumento).
+#   2. Escribe las claves de los proveedores desde archivos o stdin (nunca como
+#      argumento): Cloudflare Workers AI (principal) y/o Mistral (opcional).
 #   3. Crea la base y el usuario "litellm" en el Postgres del stack, aislados de
 #      la base de n8n.
 #   4. Fija la imagen de LiteLLM (scripts/pin-litellm.sh).
-#   5. Agrega "ai" a COMPOSE_PROFILES y levanta el contenedor.
+#   5. Agrega "ai" a COMPOSE_PROFILES y levanta (o recrea) el contenedor.
 #
-# Uso: scripts/enable-ai.sh --litellm-version 1.110.4 --mistral-key-file /root/mistral.key
-#      cat /root/mistral.key | scripts/enable-ai.sh --litellm-version 1.110.4 --mistral-key-file -
+# Uso: scripts/enable-ai.sh --litellm-version 1.108.6 \
+#          --cloudflare-account-id <id> --cloudflare-token-file /root/cf-ai.token
+#      scripts/enable-ai.sh --litellm-version 1.108.6 --mistral-key-file /root/mistral.key
+# Con "-" como archivo, la clave se lee de stdin (de a una por corrida).
 #=============================================================================
 set -euo pipefail
 
@@ -20,6 +23,8 @@ STACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="$STACK_DIR/.env"
 VERSION=""
 KEY_FILE=""
+CF_ACCOUNT=""
+CF_TOKEN_FILE=""
 
 die() { echo "enable-ai: $*" >&2; exit 1; }
 step() { echo "==> $*"; }
@@ -28,7 +33,9 @@ while [[ $# -gt 0 ]]; do
     case $1 in
         --litellm-version) VERSION="$2"; shift 2 ;;
         --mistral-key-file) KEY_FILE="$2"; shift 2 ;;
-        -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+        --cloudflare-account-id) CF_ACCOUNT="$2"; shift 2 ;;
+        --cloudflare-token-file) CF_TOKEN_FILE="$2"; shift 2 ;;
+        -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
         *) die "opción desconocida: $1" ;;
     esac
 done
@@ -62,15 +69,34 @@ ensure_var LITELLM_DB_USER litellm
 ensure_var LITELLM_DB_PASSWORD "$(openssl rand -hex 32)"
 grep -q '^LITELLM_IMAGE=' "$ENV_FILE" || echo "LITELLM_IMAGE=" >> "$ENV_FILE"
 
-# 2. Clave de Mistral
+# 2. Proveedores
+read_secret() {   # $1 = archivo o "-" (stdin)
+    local v=""
+    if [[ "$1" == "-" ]]; then IFS= read -r v || true; else IFS= read -r v < "$1" || true; fi
+    printf '%s' "${v//[[:space:]]/}"
+}
+ensure_var CLOUDFLARE_ACCOUNT_ID ""
+ensure_var CLOUDFLARE_AI_TOKEN ""
+ensure_var MISTRAL_API_KEY ""
+if [[ -n "$CF_ACCOUNT" ]]; then
+    [[ "$CF_ACCOUNT" =~ ^[0-9a-f]{32}$ ]] || die "el Account ID de Cloudflare son 32 caracteres hexadecimales"
+    set_var CLOUDFLARE_ACCOUNT_ID "$CF_ACCOUNT"
+fi
+if [[ -n "$CF_TOKEN_FILE" ]]; then
+    token=$(read_secret "$CF_TOKEN_FILE")
+    [[ "$token" =~ ^[A-Za-z0-9_-]{30,}$ ]] || die "el token de Cloudflare está vacío o no parece válido"
+    set_var CLOUDFLARE_AI_TOKEN "$token"
+fi
 if [[ -n "$KEY_FILE" ]]; then
-    if [[ "$KEY_FILE" == "-" ]]; then IFS= read -r key || true; else IFS= read -r key < "$KEY_FILE" || true; fi
-    key="${key//[[:space:]]/}"
+    key=$(read_secret "$KEY_FILE")
     [[ "$key" =~ ^[A-Za-z0-9_-]{20,}$ ]] || die "la clave de Mistral está vacía o no parece válida"
     set_var MISTRAL_API_KEY "$key"
 fi
-[[ -n "$(get_var MISTRAL_API_KEY)" ]] || die "falta la clave de Mistral: pasala con --mistral-key-file"
 chmod 600 "$ENV_FILE"
+cf_ok=""; [[ -n "$(get_var CLOUDFLARE_ACCOUNT_ID)" && -n "$(get_var CLOUDFLARE_AI_TOKEN)" ]] && cf_ok=1
+[[ -n "$cf_ok" || -n "$(get_var MISTRAL_API_KEY)" ]] \
+    || die "no hay ningún proveedor: pasá --cloudflare-account-id y --cloudflare-token-file, o --mistral-key-file"
+[[ -n "$cf_ok" ]] || echo "AVISO: sin Cloudflare, los alias chat-small y chat-large no van a funcionar" >&2
 
 # 3. Base de datos aislada
 step "Base y usuario de LiteLLM en Postgres"
@@ -103,6 +129,8 @@ if [[ ",$profiles," != *",ai,"* ]]; then
     set_var COMPOSE_PROFILES "${profiles:+$profiles,}ai"
 fi
 docker compose up -d
+# config.yaml se monta como archivo: si cambió, compose no lo detecta solo
+docker compose up -d --force-recreate --no-deps litellm
 
 step "Esperando a LiteLLM (hasta 3 minutos)"
 for _ in $(seq 1 36); do

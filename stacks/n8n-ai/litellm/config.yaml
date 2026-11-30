@@ -5,22 +5,46 @@
 # y qué modelo hay detrás. Cambiar de proveedor, sumar un fallback o pasar a un
 # modelo local (Ollama) es editar este archivo, no los flujos.
 #
-# Las claves no van acá: os.environ/<VAR> las toma del entorno del contenedor
-# (que salen de .env, fuera del repo).
+# Las claves y el ID de cuenta no van acá: os.environ/<VAR> los toma del entorno
+# del contenedor (que salen de .env, fuera del repo).
+#
+# Después de editar este archivo: docker compose restart litellm
 # =============================================================================
 
 model_list:
+  # Principal: Cloudflare Workers AI, por su API compatible con OpenAI.
+  # Asignación gratuita diaria, sin retención de datos y sin entrenar con ellos.
+  # Modelo de pesos abiertos (Apache 2.0): el mismo se puede correr con Ollama.
   - model_name: chat-small
     litellm_params:
-      model: mistral/mistral-small-latest
-      api_key: os.environ/MISTRAL_API_KEY
+      model: openai/@cf/openai/gpt-oss-20b
+      api_base: os.environ/CLOUDFLARE_AI_API_BASE
+      api_key: os.environ/CLOUDFLARE_AI_TOKEN
       timeout: 60          # segundos por pedido
       max_retries: 2
 
+  # Más capaz y más caro en Neurons, para cuando el chico no alcance.
+  - model_name: chat-large
+    litellm_params:
+      model: openai/@cf/openai/gpt-oss-120b
+      api_base: os.environ/CLOUDFLARE_AI_API_BASE
+      api_key: os.environ/CLOUDFLARE_AI_TOKEN
+      timeout: 90
+      max_retries: 2
+
+  # Alternativa: Mistral. Requiere API pay-as-you-go en la consola de Mistral
+  # (el plan Free no incluye la API) y MISTRAL_API_KEY en .env.
+  - model_name: mistral-small
+    litellm_params:
+      model: mistral/mistral-small-latest
+      api_key: os.environ/MISTRAL_API_KEY
+      timeout: 60
+      max_retries: 2
+
   # Más adelante, por ejemplo:
-  # - model_name: chat-small            # mismo nombre = LiteLLM reparte entre los dos
+  # - model_name: chat-local
   #   litellm_params:
-  #     model: ollama/qwen3:8b
+  #     model: ollama/gpt-oss:20b
   #     api_base: http://ollama:11434
 
 litellm_settings:

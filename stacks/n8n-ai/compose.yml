@@ -129,6 +129,10 @@ services:
       # Cifra las credenciales que LiteLLM guarda en su base: no cambiarla nunca
       LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:-}
       DATABASE_URL: postgresql://${LITELLM_DB_USER:-litellm}:${LITELLM_DB_PASSWORD:-}@postgres:5432/${LITELLM_DB_NAME:-litellm}
+      # Cloudflare Workers AI (proveedor principal)
+      CLOUDFLARE_AI_API_BASE: https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID:-}/ai/v1
+      CLOUDFLARE_AI_TOKEN: ${CLOUDFLARE_AI_TOKEN:-}
+      # Mistral (alternativa, opcional)
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
       # Los modelos se definen en config.yaml (versionado), no en la base
       STORE_MODEL_IN_DB: "False"
