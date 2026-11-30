@@ -6,7 +6,7 @@
 # Los secretos van en .env (no versionado). Ver .env.example y scripts/gen-env.sh.
 #
 # Fases siguientes (se agregan como profiles, sin tocar lo de abajo):
-#   ai     → litellm            gateway de modelos: claves, topes, fallback
+#   ai     → litellm            gateway de modelos: claves, topes, fallback (activo)
 #   local  → ollama             modelos locales en CPU
 #   chat   → open-webui         chat interno sobre el mismo gateway
 #   queue  → redis + n8n-worker si algún día hace falta escalar
@@ -114,6 +114,35 @@ services:
     depends_on:
       n8n:
         condition: service_healthy
+    networks: [internal]
+
+  # Gateway de modelos (profile "ai"). Lo activa scripts/enable-ai.sh.
+  # Sin puertos publicados: solo n8n le habla, por la red interna del compose.
+  # La imagen va fijada por digest en .env (scripts/pin-litellm.sh): nunca "latest".
+  litellm:
+    image: ${LITELLM_IMAGE:-ghcr.io/berriai/litellm:unpinned-run-scripts-pin-litellm}
+    profiles: [ai]
+    restart: unless-stopped
+    command: ["--config", "/app/config.yaml", "--port", "4000", "--num_workers", "1"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-}
+      # Cifra las credenciales que LiteLLM guarda en su base: no cambiarla nunca
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:-}
+      DATABASE_URL: postgresql://${LITELLM_DB_USER:-litellm}:${LITELLM_DB_PASSWORD:-}@postgres:5432/${LITELLM_DB_NAME:-litellm}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      # Los modelos se definen en config.yaml (versionado), no en la base
+      STORE_MODEL_IN_DB: "False"
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness', timeout=5)\" || python -c \"import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness', timeout=5)\""]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
     networks: [internal]
 
 volumes:

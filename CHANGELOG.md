@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `stacks/n8n-ai`: `ai` profile with LiteLLM as a model gateway. n8n reaches it at `http://litellm:4000/v1` with a virtual key; the provider key lives only in LiteLLM. Model aliases in the versioned `litellm/config.yaml` (`chat-small` → Mistral Small). No published ports; its own database and user in the stack's Postgres, with `CONNECT` revoked across the n8n and LiteLLM databases.
+- `scripts/pin-litellm.sh`: pins the LiteLLM image by version and digest, refuses releases younger than 14 days (`MIN_AGE_DAYS`) and a known compromised digest. Context: LiteLLM's release pipeline was compromised twice in 2026, the second time with signed Docker images.
+- `scripts/enable-ai.sh`: enables the `ai` profile on an existing deployment (missing `.env` variables, provider key from a file or stdin, database and user, image pin, profile, start). Idempotent.
+- `scripts/litellm-key.sh`: creates a LiteLLM virtual key with a monthly budget, rpm limit and allowed models, from inside the container so the master key never reaches the command line.
+- `gen-env.sh`: `__GENERATE_SK__` placeholders produce `sk-` prefixed secrets.
 - `stacks/` directory for versioned Docker Compose stacks, starting with `stacks/n8n-ai`: n8n + external task runner + PostgreSQL 18 with pgvector, `.env.example`, `scripts/gen-env.sh` (random secrets, never overwrites an existing `.env`) and a README with operations notes and a first practice workflow.
 - `n8n-ai.sh` container script and `infrastack containers n8n-ai`: unprivileged LXC with Docker, copies the stack to `/opt/n8n-ai`, generates `.env`, starts the stack, waits for `/healthz` and saves the secrets to `/root/n8n-ai-credentials-ct<ctid>.txt` on the Proxmox host. Flags: `--domain`, `--n8n-version`.
 - `N8N_DOMAIN` setting in `configs/infrastack.conf.example`.
