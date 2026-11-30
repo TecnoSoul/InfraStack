@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - README and CLAUDE.md: document Cloudflare Tunnel as the access option for `n8n-ai`, as an exception to the NPM convention.
 - `infrastack version` no longer prints the "Includes: Radio Module (formerly RadioStack)" line.
+- n8n-ai docs (stack README, `docs/n8n-ai/deploy-guide.md`) and `n8n-ai.sh` summary updated after the first real deployment: Cloudflare tunnels now live under *Networking*; the Access "Connect a private web application" wizard only lists tunnels that have connected, so the order is create tunnel → deploy → wizard; owner account steps and the `user-management:reset` emergency exit; health checks behind Access with a service token; the practice workflow as tested on n8n 2.48 (`since` is case-sensitive, *Publish*, error workflow only on automatic runs); public webhooks bypass only the exact path.
+
+### Fixed
+- `setup_docker` (`scripts/lib/container.sh`): the Docker apt source line had the Debian codename wrapped in literal quotes (`"trixie"`), so `apt-get update` could not find the repository. Affects the radio module (AzuraCast, LibreTime), which uses this function.
 
 ## [3.0.0] - 2026-11-23
 

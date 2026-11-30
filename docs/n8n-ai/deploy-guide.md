@@ -51,10 +51,10 @@ En los dos casos los datos están en volúmenes Docker sobre el disco raíz (NVM
 Requiere que el dominio tenga el DNS en Cloudflare. Usar un subdominio de primer nivel
 (`n8n.example.com`): el certificado gratuito no cubre niveles más profundos.
 
-1. **Zero Trust → Networks → Tunnels → Create a tunnel** (Cloudflared). Copiar el token.
-2. **Access → Applications → Add → Self-hosted**: dominio `n8n.example.com`, política *Allow*
-   con los mails del equipo. Hacerlo **antes** del paso 4.
-3. En el host Proxmox:
+1. **Networking → Tunnels → Create a tunnel** (Cloudflared). Copiar solo el token (`eyJ…`) y
+   salir del asistente: no hace falta instalar `cloudflared` en el host. El túnel queda
+   *Inactive* hasta el paso 2.
+2. En el host Proxmox:
 
    ```bash
    install -m 600 /dev/null /root/n8n-tunnel.token && nano /root/n8n-tunnel.token
@@ -62,8 +62,16 @@ Requiere que el dominio tenga el DNS en Cloudflare. Usar un subdominio de primer
      --tunnel-token-file /root/n8n-tunnel.token
    ```
 
-4. En el túnel → **Public hostname**: `n8n.example.com` → servicio `http://n8n:5678`.
-5. Abrir `https://n8n.example.com`, pasar el login de Access, crear la cuenta owner de n8n y activar 2FA.
+   El túnel pasa a *Healthy*, pero todavía no publica nada: no tiene rutas.
+3. **Access → Get started → Connect a private web application**: host interno `n8n`, `HTTP`,
+   puerto `5678`, dominio + subdominio `n8n`, los mails del equipo y el túnel del paso 1.
+   Crea juntos la ruta, el DNS y la política, así que el editor nunca queda sin login. Solo
+   lista túneles ya conectados: por eso va después del despliegue.
+4. En una ventana de incógnito, `https://n8n.example.com` tiene que mostrar primero la pantalla
+   de Access y después el login de n8n.
+5. Crear la cuenta owner siguiendo los pasos de *Cuenta owner* del
+   [README del stack](../../stacks/n8n-ai/README.md#cuenta-owner): guardar el password antes de
+   enviar el formulario, probar el login y recién después activar 2FA.
 
 ### Opción B: NPM
 
@@ -80,6 +88,8 @@ El resumen del script imprime los valores exactos.
 ## Después del despliegue
 
 - Copiar `N8N_ENCRYPTION_KEY` de `/root/n8n-ai-credentials-ct220.txt` (host) a Vaultwarden.
+- Si quedás afuera de n8n: `docker compose exec n8n n8n user-management:reset` y
+  `docker compose restart n8n` (detalle en el README del stack).
 - Verificar: `pct exec 220 -- bash -c 'cd /opt/n8n-ai && docker compose ps'`
   (y `docker compose logs cloudflared` en la opción A).
 - Operación (actualizar, backups, exportar flujos) y el primer flujo de práctica:
