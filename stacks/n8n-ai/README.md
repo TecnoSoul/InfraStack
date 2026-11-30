@@ -13,7 +13,7 @@ que se usan hoy al integrar IA en proyectos.
 | Fase | Qué agrega | Para aprender |
 |------|------------|---------------|
 | 0 | n8n + task runner + Postgres (pgvector) | editor, nodos, items, credenciales, ejecuciones |
-| 1 | profile `ai`: LiteLLM como gateway | llamar a un modelo, salida JSON, timeouts, topes de gasto |
+| 1 | profile `ai`: LiteLLM como gateway (**disponible**) | llamar a un modelo, salida JSON, timeouts, topes de gasto |
 | 2 | flujo "resumen diario de monitoreo" | anonimización, validación, fallback sin IA |
 | 3 | profile `chat`: Open WebUI sobre el gateway | chat interno, RAG sobre runbooks con pgvector |
 | 4 | MCP: flujos de n8n como herramientas | agentes que consultan nuestros sistemas (solo lectura) |
@@ -144,6 +144,84 @@ Notas:
   ```
 
 - Firewall del CT: que al puerto 5678 solo llegue la IP del CT de NPM.
+
+## Profile `ai`: LiteLLM como gateway de modelos
+
+n8n no le habla directo al proveedor: le habla a LiteLLM, en `http://litellm:4000/v1`, con una
+API compatible con OpenAI y una **clave virtual** con tope de gasto. La clave real del proveedor
+vive solo en LiteLLM. Cambiar de proveedor, sumar un fallback o pasar a un modelo local es editar
+[`litellm/config.yaml`](litellm/config.yaml), no los flujos.
+
+```
+n8n ──(clave virtual, tope USD/mes)──▶ litellm:4000 ──(clave real)──▶ proveedor (Mistral, …)
+                                          │
+                                          └── base "litellm" en el mismo Postgres, aislada de la de n8n
+```
+
+### Por qué la imagen va fijada por digest
+
+En 2026 la cadena de publicación de LiteLLM se comprometió dos veces:
+
+- **Marzo:** dos versiones del paquete de PyPI con código malicioso. Las imágenes Docker no se
+  vieron afectadas.
+- **Octubre:** el propio pipeline de LiteLLM publicó y **firmó** una versión maliciosa (1.107.0),
+  y los tags móviles (`latest`, `main-stable`) apuntaron a ella unas horas. Verificar la firma no
+  alcanzaba para detectarla.
+
+El gateway es la pieza que guarda las claves de los proveedores. Por eso, en este stack:
+
+- la imagen se fija por **versión + digest** con `scripts/pin-litellm.sh`, que además se niega a
+  usar una versión con **menos de 14 días** de publicada (`MIN_AGE_DAYS`);
+- LiteLLM no tiene puertos publicados ni ruta en el túnel: solo n8n le habla;
+- tiene su propia base y su propio usuario en Postgres, sin acceso a la base de n8n (y al revés);
+- antes de actualizar, revisar los [avisos de seguridad de LiteLLM](https://docs.litellm.ai/blog/tags/security).
+
+### Activarlo
+
+Requiere ~1 GB de RAM más: llevar el CT a 3 GB (`pct set <ctid> --memory 3072` en el host).
+
+1. Cuenta en el proveedor y una API key. Con Mistral: plan *Experiment* (gratuito) y, en la consola
+   de administración, menú *Privacy*, **desactivar el entrenamiento con tus datos**: en el plan
+   gratuito viene activado. Guardar la clave en un archivo con permisos 600.
+2. Elegir la versión de LiteLLM: la última de una línea que tenga al menos dos semanas
+   ([releases](https://github.com/BerriAI/litellm/releases)), sin `-rc` ni `-dev`.
+3. Dentro del CT:
+
+   ```bash
+   cd /opt/n8n-ai
+   scripts/enable-ai.sh --litellm-version <versión> --mistral-key-file /root/mistral.key
+   shred -u /root/mistral.key            # la clave ya quedó en .env
+   scripts/litellm-key.sh --alias n8n --budget 5
+   ```
+
+   `enable-ai.sh` agrega a `.env` lo que falte, crea la base `litellm`, fija la imagen, suma `ai` a
+   `COMPOSE_PROFILES` y levanta el contenedor. Se puede correr más de una vez.
+   `litellm-key.sh` imprime **una sola vez** la clave virtual para n8n: tope de USD 5 cada 30 días,
+   30 pedidos por minuto, solo el modelo `chat-small`.
+4. Guardar en Vaultwarden `LITELLM_MASTER_KEY`, `LITELLM_SALT_KEY` (cifra lo que LiteLLM guarda en
+   su base: no cambiarla nunca) y la clave virtual.
+5. En n8n: credencial **OpenAI** con *API Key* = la clave virtual y *Base URL* =
+   `http://litellm:4000/v1`. En los nodos de OpenAI, el modelo es `chat-small`.
+
+En una instalación nueva, `gen-env.sh` ya genera estas variables; igual hace falta correr
+`enable-ai.sh` para la clave del proveedor, la base y la imagen.
+
+### Actualizar LiteLLM
+
+```bash
+scripts/pin-litellm.sh <versión nueva>    # aplica la misma regla de los 14 días
+docker compose up -d litellm
+```
+
+## Actualizar el stack desde el repo
+
+Dentro del CT, el repo está en `/root/InfraStack` y el stack en `/opt/n8n-ai`:
+
+```bash
+cd /root/InfraStack && git pull
+tar -C stacks/n8n-ai --exclude=.env -cf - . | tar -C /opt/n8n-ai -xf -
+cd /opt/n8n-ai && docker compose up -d
+```
 
 ## Operación
 

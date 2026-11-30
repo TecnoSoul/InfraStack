@@ -2,7 +2,7 @@
 #=============================================================================
 # InfraStack — stack n8n-ai
 # Genera .env a partir de .env.example reemplazando cada __GENERATE__ por un
-# secreto aleatorio. No pisa un .env existente.
+# secreto aleatorio (y cada __GENERATE_SK__ por uno con prefijo "sk-"). No pisa un .env existente.
 #
 # Uso: scripts/gen-env.sh [--host n8n.midominio.com] [--tunnel-token-file FILE]
 #
@@ -52,6 +52,9 @@ fi
 
 umask 077
 while IFS= read -r line; do
+    while [[ "$line" == *__GENERATE_SK__* ]]; do
+        line="${line/__GENERATE_SK__/sk-$(openssl rand -hex 32)}"
+    done
     while [[ "$line" == *__GENERATE__* ]]; do
         line="${line/__GENERATE__/$(openssl rand -hex 32)}"
     done
