@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `docs/n8n-ai/deploy-guide.md`: architecture and deployment for both access options (Cloudflare Tunnel + Access, NPM) and how to switch between them.
 
 ### Changed
+- n8n-ai docs synced with the second tutorial: the stack README gains a gateway smoke test (`/v1/chat/completions` from inside the LiteLLM container), a collapsible manual equivalent of `enable-ai.sh` and `litellm-key.sh`, a zsh note for reading secrets, and an "AI workflow" section (*Message a model* on the practice workflow, picking the `message` output item from `gpt-oss`, Telegram *Parse Mode* HTML with escaping, prompt injection). `docs/n8n-ai/deploy-guide.md` adds LiteLLM to the architecture and a short `ai` profile section.
 - `stacks/n8n-ai` (`ai` profile): Cloudflare Workers AI is now the main provider (`chat-small` → `@cf/openai/gpt-oss-20b`, `chat-large` → `@cf/openai/gpt-oss-120b`) through its OpenAI-compatible endpoint; Mistral stays as `mistral-small`. Reason: Mistral's Free plan no longer includes API access (402 `billing_no_api_budget_configured`), while Workers AI has a daily free allocation and states zero retention and no training on customer content.
 - `enable-ai.sh`: `--cloudflare-account-id` and `--cloudflare-token-file`; any one configured provider is enough (Mistral is no longer required); recreates the LiteLLM container so `config.yaml` changes apply.
 - README and CLAUDE.md: document Cloudflare Tunnel as the access option for `n8n-ai`, as an exception to the NPM convention.
