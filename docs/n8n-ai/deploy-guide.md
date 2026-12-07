@@ -23,7 +23,8 @@ CT220 - n8n-ai LXC (192.168.2.220)
           ├── cloudflared   → http://n8n:5678
           ├── n8n           → 127.0.0.1:5678 (solo dentro del CT)
           ├── n8n-runner    (Code node aislado)
-          └── postgres      (pgvector, volumen Docker en NVMe)
+          ├── litellm       (profile ai: gateway de modelos, sin puertos)
+          └── postgres      (pgvector, volumen Docker en NVMe; bases n8n y litellm)
 ```
 
 ### Opción B: NPM
@@ -94,6 +95,24 @@ El resumen del script imprime los valores exactos.
   (y `docker compose logs cloudflared` en la opción A).
 - Operación (actualizar, backups, exportar flujos) y el primer flujo de práctica:
   ver [`stacks/n8n-ai/README.md`](../../stacks/n8n-ai/README.md).
+
+## IA: profile `ai` (LiteLLM)
+
+n8n le habla a LiteLLM en `http://litellm:4000/v1` con una clave virtual con tope de gasto; la
+clave real del proveedor (Cloudflare Workers AI) vive solo en LiteLLM. Requiere ~1 GB de RAM más
+(`pct set 220 --memory 3072`). Dentro del CT:
+
+```bash
+cd /opt/n8n-ai
+install -m 600 /dev/null /root/cf-ai.token && nano /root/cf-ai.token   # token "Workers AI: Read"
+scripts/enable-ai.sh --litellm-version <versión de 14 días o más> \
+  --cloudflare-account-id <ACCOUNT_ID> --cloudflare-token-file /root/cf-ai.token
+shred -u /root/cf-ai.token
+scripts/litellm-key.sh --alias n8n --budget 5   # se muestra una sola vez: guardarla
+```
+
+Detalle, equivalente sin scripts, prueba del gateway y el flujo con IA de ejemplo:
+[README del stack](../../stacks/n8n-ai/README.md#profile-ai-litellm-como-gateway-de-modelos).
 
 ## Cambiar de opción
 
