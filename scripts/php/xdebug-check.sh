@@ -47,7 +47,7 @@ check_php_version() {
         # Get Xdebug mode
         xdebug_mode=$($php_bin -i 2>/dev/null | grep "xdebug.mode" | head -1 | awk '{print $3}' || echo "not set")
 
-        log_info "Xdebug $xdebug_version - ENABLED"
+        log_info "CLI: Xdebug $xdebug_version - ENABLED"
         echo "       Mode: $xdebug_mode"
 
         # Check CLI configuration
@@ -67,9 +67,20 @@ check_php_version() {
         local fpm_ini="/etc/php/${version}/fpm/conf.d/20-xdebug.ini"
 
         if [[ -f "$cli_ini" ]] || [[ -f "$fpm_ini" ]]; then
-            log_warn "Xdebug installed but DISABLED"
+            log_warn "CLI: Xdebug installed but DISABLED"
         else
-            log_warn "Xdebug not installed"
+            log_warn "CLI: Xdebug not installed"
+        fi
+    fi
+
+    # FPM has its own module list, and it is the one that serves the sites
+    local fpm_bin="/usr/sbin/php-fpm${version}" fpm_modules
+    if [[ -x "$fpm_bin" ]]; then
+        fpm_modules=$("$fpm_bin" -m 2>/dev/null || true)
+        if grep -qix "xdebug" <<< "$fpm_modules"; then
+            log_warn "FPM (serves the websites): Xdebug LOADED"
+        else
+            log_info "FPM (serves the websites): Xdebug not loaded"
         fi
     fi
 

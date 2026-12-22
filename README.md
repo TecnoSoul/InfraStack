@@ -26,6 +26,21 @@ InfraStack is a collection of battle-tested scripts and tools for managing Debia
   - Memory and load average tracking
   - Service status verification
 
+### Virtualmin Hosting
+Run with `sudo`. The commands that change something only preview until `--apply`, and have `--rollback`.
+
+- **diagnose**: response time per site, PHP-FPM pools, OPcache, Xdebug, traffic and Netdata. Changes no configuration.
+- **followup**: CPU by user, what given IPs are requesting, public names that don't answer.
+- **php-speed**: unload Xdebug from PHP-FPM and enlarge OPcache.
+- **fpm-quiet**: switch quiet sites' pools to `ondemand`.
+- **wp-jail**: fail2ban jail for `wp-login.php` and `xmlrpc.php`.
+
+```bash
+sudo infrastack hosting diagnose
+sudo infrastack hosting php-speed --apply 8.3 8.4 www.example.com
+sudo infrastack hosting wp-jail            # preview, then --apply
+```
+
 ### Radio Platform Deployment
 - **AzuraCast & LibreTime**: Automated deployment on Proxmox VE
   - LXC container creation with optimal settings
@@ -355,6 +370,7 @@ infrastack/
 │   │   └── xdebug-audit.sh    # Configuration auditor
 │   ├── monitoring/
 │   │   └── health-check.sh    # Server health check
+│   ├── hosting/               # Virtualmin diagnosis and tuning
 │   ├── containers/
 │   │   ├── debian-base.sh     # Generic Debian container
 │   │   ├── node-webapp.sh     # Node.js + PM2 + DB stack
