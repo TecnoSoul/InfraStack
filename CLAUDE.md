@@ -31,10 +31,10 @@ Tests validate file existence, executability, syntax (`bash -n`), and CLI output
 
 ### Entry point and dispatch
 
-`infrastack.sh` is the single CLI entry point. It resolves `INFRASTACK_ROOT` (works as a direct script or via `/usr/local/bin/infrastack` symlink), sources `scripts/lib/common.sh`, then routes by category (`setup`, `php`, `health`, `containers`, `radio`) and sub-command.
+`infrastack.sh` is the single CLI entry point. It resolves `INFRASTACK_ROOT` (works as a direct script or via `/usr/local/bin/infrastack` symlink), sources `scripts/lib/common.sh`, then routes by category (`setup`, `php`, `health`, `hosting`, `containers`, `radio`) and sub-command.
 
 - **setup / php / health** commands are loaded with `source` (run in the same shell process)
-- **containers / radio** commands are invoked with `bash` (run as subprocesses)
+- **hosting / containers / radio** commands are invoked with `bash` (run as subprocesses)
 - Not yet wired into the CLI (run directly): `scripts/containers/virtualmin-host.sh`, `scripts/network/generate-config.sh`, `scripts/ssl-management/*`
 
 ### Shared libraries (`scripts/lib/`)
@@ -53,6 +53,10 @@ All library functions are exported (`export -f`) so they're available to subproc
 ### Radio module (`scripts/radio/`)
 
 Mirrors the structure of the old RadioStack project. `platforms/deploy.sh` dispatches to `azuracast.sh` or `libretime.sh`. Tools in `scripts/radio/tools/` (status, update, backup, logs, info, remove) each source the lib files independently via `$INFRASTACK_ROOT`.
+
+### Hosting scripts (`scripts/hosting/`)
+
+Run on Virtualmin servers (`infrastack hosting <cmd>`). Standalone: they don't source `scripts/lib/`, so one file can also be copied to a server. Commands that change configuration preview by default, validate before reloading, and have `--rollback`. Keep that pattern.
 
 ### Container scripts (`scripts/containers/`)
 

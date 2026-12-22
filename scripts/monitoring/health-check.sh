@@ -51,7 +51,7 @@ check_disk() {
     log_step "Disk Usage"
 
     # Get all mounted filesystems (excluding tmpfs, devtmpfs)
-    df -h -x tmpfs -x devtmpfs | tail -n +2 | while read -r filesystem size used avail use_percent mountpoint; do
+    while read -r filesystem size used avail use_percent mountpoint; do
         # Remove % from use_percent
         local use_num="${use_percent%\%}"
 
@@ -66,7 +66,7 @@ check_disk() {
             log_warn "  WARNING: Disk usage at ${use_percent} on $mountpoint"
             HAS_WARNINGS=1
         fi
-    done
+    done < <(df -P -h -x tmpfs -x devtmpfs | tail -n +2)
 
     echo ""
 }

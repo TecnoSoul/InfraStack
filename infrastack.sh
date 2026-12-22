@@ -74,6 +74,13 @@ Categories & Commands:
   health                        Server monitoring
     check                       Run server health check
 
+  hosting                       Virtualmin hosting servers (run with sudo)
+    diagnose [site ...]         Find why sites are slow (changes no configuration)
+    followup [<site> <ip> ...]  CPU by user, requests from an IP, dead public names
+    php-speed <version...>      Unload Xdebug from FPM, enlarge OPcache (preview by default)
+    fpm-quiet <user...>         Release idle PHP-FPM workers (preview by default)
+    wp-jail                     fail2ban jail for WordPress logins (preview by default)
+
   containers                    Container deployment
     debian-base                 Debian base container with InfraStack pre-installed
     node-webapp                 Node.js + PM2 + DB (MariaDB/PostgreSQL) container
@@ -100,6 +107,8 @@ Examples:
   infrastack php xdebug-check
   infrastack php xdebug-profile on 8.2
   infrastack health check
+  sudo infrastack hosting diagnose
+  sudo infrastack hosting php-speed --apply 8.3 8.4
 
   # Radio Module (formerly RadioStack)
   infrastack radio deploy azuracast -i 340 -n main-station
@@ -259,6 +268,21 @@ main() {
             fi
             ;;
             
+        hosting)
+            local sub="${1:-}"
+            case "$sub" in
+                diagnose|followup|php-speed|fpm-quiet|wp-jail)
+                    shift
+                    bash "$INFRASTACK_ROOT/scripts/hosting/$sub.sh" "$@"
+                    ;;
+                *)
+                    [[ -z "$sub" ]] || log_error "Unknown hosting command: $sub"
+                    echo "Usage: infrastack hosting <diagnose|followup|php-speed|fpm-quiet|wp-jail> [options]"
+                    exit 1
+                    ;;
+            esac
+            ;;
+
         containers)
             if [[ $# -eq 0 ]]; then
                 log_error "Missing containers command"
@@ -338,7 +362,7 @@ main() {
         *)
             log_error "Unknown category: $category"
             echo ""
-            echo "Available categories: setup, php, health, containers, radio"
+            echo "Available categories: setup, php, health, hosting, containers, radio"
             echo "Run 'infrastack help' for more information"
             exit 1
             ;;

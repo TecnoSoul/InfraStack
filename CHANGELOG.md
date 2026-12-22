@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `infrastack hosting` commands for Virtualmin servers: `diagnose`, `followup`, `php-speed`, `fpm-quiet` and `wp-jail`. The ones that change configuration preview by default and have `--rollback`.
 - `stacks/n8n-ai`: `ai` profile with LiteLLM as a model gateway. n8n reaches it at `http://litellm:4000/v1` with a virtual key; the provider key lives only in LiteLLM. Model aliases in the versioned `litellm/config.yaml` (`chat-small` → Mistral Small). No published ports; its own database and user in the stack's Postgres, with `CONNECT` revoked across the n8n and LiteLLM databases.
 - `scripts/pin-litellm.sh`: pins the LiteLLM image by version and digest, refuses releases younger than 14 days (`MIN_AGE_DAYS`) and a known compromised digest. Context: LiteLLM's release pipeline was compromised twice in 2026, the second time with signed Docker images.
 - `scripts/enable-ai.sh`: enables the `ai` profile on an existing deployment (missing `.env` variables, provider key from a file or stdin, database and user, image pin, profile, start). Idempotent.
@@ -20,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `stacks/n8n-ai`: optional `tunnel` profile with `cloudflared` for Cloudflare Tunnel + Access (no open ports, n8n bound to `127.0.0.1`), selected with `COMPOSE_PROFILES` in `.env`. `gen-env.sh --tunnel-token-file` reads the token from a file or stdin and switches the stack to tunnel mode.
 - `n8n-ai.sh`: `--tunnel-token-file` flag; the token reaches the container through stdin, never as an argument. The summary prints the Cloudflare steps (Access application first, then the public hostname) instead of the NPM ones.
 - `docs/n8n-ai/deploy-guide.md`: architecture and deployment for both access options (Cloudflare Tunnel + Access, NPM) and how to switch between them.
+
+### Fixed
+- `health check`: disk warnings were lost, so it could report HEALTHY with a full disk.
+- `php xdebug-check`: also reports whether PHP-FPM has Xdebug loaded, not only command-line PHP.
 
 ### Changed
 - n8n-ai docs synced with the second tutorial: the stack README gains a gateway smoke test (`/v1/chat/completions` from inside the LiteLLM container), a collapsible manual equivalent of `enable-ai.sh` and `litellm-key.sh`, a zsh note for reading secrets, and an "AI workflow" section (*Message a model* on the practice workflow, picking the `message` output item from `gpt-oss`, Telegram *Parse Mode* HTML with escaping, prompt injection). `docs/n8n-ai/deploy-guide.md` adds LiteLLM to the architecture and a short `ai` profile section.

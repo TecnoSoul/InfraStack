@@ -176,6 +176,18 @@ test_tool_scripts() {
     done
 }
 
+test_hosting_scripts() {
+    local tool
+    for tool in diagnose followup php-speed fpm-quiet wp-jail; do
+        assert_executable "$INFRASTACK_ROOT/scripts/hosting/${tool}.sh" "hosting ${tool}.sh executable"
+        if bash -n "$INFRASTACK_ROOT/scripts/hosting/${tool}.sh"; then
+            log_pass "hosting ${tool}.sh syntax"
+        else
+            log_fail "hosting ${tool}.sh syntax"
+        fi
+    done
+}
+
 test_main_cli() {
     echo ""
     echo "===== Main CLI Tests ====="
@@ -268,6 +280,7 @@ main() {
     test_library_files
     test_platform_scripts
     test_tool_scripts
+    test_hosting_scripts
     test_main_cli
     test_documentation
     test_imports
