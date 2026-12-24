@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - `health check`: disk warnings were lost, so it could report HEALTHY with a full disk.
 - `php xdebug-check`: also reports whether PHP-FPM has Xdebug loaded, not only command-line PHP.
+- `virtualmin-host.sh`: downloads the current Virtualmin installer from `download.virtualmin.com`. The previous URL served a deprecated version that does not list Debian 13, the container template's release. The printed install command now uses `--bundle LAMP` and `--no-swap`.
+- `docs/virtualmin-deployment-guide.md`: `backup-domain` and `restore-domain` examples were missing `--all-features` and stopped with an error; the installer steps no longer describe prompts that do not exist.
+- Broken links to the SSL management guide in the Virtualmin and network guides.
 
 ### Changed
 - n8n-ai docs synced with the second tutorial: the stack README gains a gateway smoke test (`/v1/chat/completions` from inside the LiteLLM container), a collapsible manual equivalent of `enable-ai.sh` and `litellm-key.sh`, a zsh note for reading secrets, and an "AI workflow" section (*Message a model* on the practice workflow, picking the `message` output item from `gpt-oss`, Telegram *Parse Mode* HTML with escaping, prompt injection). `docs/n8n-ai/deploy-guide.md` adds LiteLLM to the architecture and a short `ai` profile section.
