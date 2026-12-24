@@ -155,7 +155,7 @@ nmap -p 80,443,10000 203.0.113.10
 - Forward Port: `22`
 - TCP Forwarding: ✅
 
-**See**: [InfraStack SSL Management docs](ssl-management.md) for NPM setup details.
+**See**: [InfraStack SSL Management docs](tools/ssl-management.md) for NPM setup details.
 
 ## Port Allocation Strategy
 
@@ -424,7 +424,7 @@ After deploying container:
 ## Related Documentation
 
 - [Virtualmin Deployment](virtualmin-deployment-guide.md)
-- [SSL Certificate Management](ssl-management.md)
+- [SSL Certificate Management](tools/ssl-management.md)
 - [Container Deployment](containers.md)
 
 ---

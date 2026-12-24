@@ -170,16 +170,25 @@ pct enter 103
 cd /root
 
 # Run installer
-./virtualmin-install.sh --hostname web3.example.com
+sh virtualmin-install.sh --bundle LAMP --hostname web3.example.com --no-swap
 ```
 
-**Installer prompts**:
+The container script already downloaded the installer. To get it again:
 
-1. **"Continue with installation?"** → Yes
-2. **"Web stack?"** → LAMP (default)
-3. **"Enable BIND?"** → Yes (for DNS)
-4. **"Enable Postfix?"** → Yes (for mail)
-5. **"Database?"** → MariaDB (or MySQL, your choice)
+```bash
+curl -fsSL -o /root/virtualmin-install.sh https://download.virtualmin.com/virtualmin-install.sh
+```
+
+Do not use the old copy at `software.virtualmin.com`: it is deprecated and does not list Debian 13.
+
+**What the options do**:
+
+- `--bundle LAMP`: Apache (the default). `LEMP` installs Nginx instead.
+- `--hostname`: sets the fully qualified hostname, so the installer does not ask for it.
+- `--no-swap`: leaves swap alone. The container's swap is set by Proxmox.
+- `--yes` (optional): skips the confirmation before installing.
+
+The installer does not ask about BIND, Postfix or the database: the default full install includes them. Run `sh virtualmin-install.sh --help` for every option.
 
 **Installation time**: 15-30 minutes
 
@@ -272,7 +281,7 @@ Server Configuration → SSL Certificate → Let's Encrypt
 Configure NPM (CT200) to proxy:
 - `webmin.web3.example.com` → `192.168.2.103:10000`
 
-See [SSL Management Guide](ssl-management.md)
+See [SSL Management Guide](tools/ssl-management.md)
 
 ### Step 15: Configure Firewall
 
@@ -366,7 +375,7 @@ If migrating from old-host:
 ```bash
 # Create backup
 cd /root
-virtualmin backup-domain --all-domains --dest /root/backup-all-domains.tar.gz
+virtualmin backup-domain --all-domains --all-features --dest /root/backup-all-domains.tar.gz
 ```
 
 **Transfer to new web3**:
@@ -381,7 +390,9 @@ pct push 103 /tmp/backup-all-domains.tar.gz /root/
 **On new web3 (CT103)**:
 ```bash
 # Restore
-virtualmin restore-domain --all-domains --source /root/backup-all-domains.tar.gz
+# Preview first, then run it without --test
+virtualmin restore-domain --all-domains --all-features --source /root/backup-all-domains.tar.gz --test
+virtualmin restore-domain --all-domains --all-features --source /root/backup-all-domains.tar.gz
 ```
 
 ### Step 20: Update DNS Records
@@ -495,7 +506,8 @@ vzdump 103 --compress zstd --mode snapshot --storage hdd-backups
 **Virtualmin Backup**:
 ```bash
 # Inside CT103 or via Webmin
-virtualmin backup-domain --all-domains --dest /backup/
+# One file per domain; --mkdir creates the directory if it is missing
+virtualmin backup-domain --all-domains --all-features --newformat --mkdir --dest /backup/
 ```
 
 ### Monitoring
@@ -509,12 +521,12 @@ infrastack health check
 ## References
 
 - [InfraStack Network Configuration Guide](network-guide.md)
-- [SSL Certificate Management](ssl-management.md)
+- [SSL Certificate Management](tools/ssl-management.md)
 - [Virtualmin Documentation](https://www.virtualmin.com/docs)
 - [BIND DNS Configuration](https://bind9.readthedocs.io/)
 
 ---
 
-**Document Version**: 1.0  
-**Last Updated**: 2025-01-20  
+**Document Version**: 1.1  
+**Last Updated**: 2026-12-24  
 **Author**: TecnoSoul Infrastructure Team

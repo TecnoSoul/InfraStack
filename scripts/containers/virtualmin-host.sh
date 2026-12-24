@@ -136,9 +136,7 @@ deploy_virtualmin_host() {
     # Download Virtualmin installer
     log_step "Downloading Virtualmin installer"
     pct exec "$ctid" -- bash -c "
-        cd /root
-        wget https://software.virtualmin.com/gpl/scripts/virtualmin-install.sh
-        chmod +x virtualmin-install.sh
+        curl -fsSL -o /root/virtualmin-install.sh https://download.virtualmin.com/virtualmin-install.sh
     "
 
     # Display next steps
@@ -278,13 +276,13 @@ display_virtualmin_next_steps() {
     echo ""
     echo "2. Run Virtualmin installer:"
     echo "   cd /root"
-    echo "   ./virtualmin-install.sh --hostname $hostname"
+    echo "   sh virtualmin-install.sh --bundle LAMP --hostname $hostname --no-swap"
     echo ""
-    echo "   Important installer options:"
-    echo "   - Choose LAMP (not LEMP)"
-    echo "   - Enable BIND for DNS"
-    echo "   - Enable Postfix for mail"
-    echo "   - Choose MariaDB or MySQL"
+    echo "   Notes:"
+    echo "   - --bundle LAMP selects Apache (LEMP selects Nginx)"
+    echo "   - The default full install includes BIND, Postfix and MariaDB"
+    echo "   - --no-swap: the container's swap is managed by Proxmox"
+    echo "   - Add --yes to skip the confirmation; --help lists every option"
     echo ""
     echo "3. After installation completes:"
     echo "   - Access: https://$ip_address:10000"
